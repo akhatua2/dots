@@ -44,7 +44,7 @@ def fake_hub(*, nodes: list[dict] | None = None) -> web.Application:
     app = web.Application()
     app.router.add_get("/v1/pool/nodes", answers({"nodes": nodes}))
     app.router.add_get("/v1/credits", answers(ledger))
-    app.router.add_get("/v1/models", answers({"data": [{"id": MODEL, "tok_per_sec": 41.6}]}))
+    app.router.add_get("/v1/models", answers({"data": [{"id": MODEL, "tok_per_sec": 41.6, "needs_gb": 2.1}]}))
 
     async def complete(request: web.Request) -> web.StreamResponse:
         body = await request.json()
@@ -509,3 +509,9 @@ async def test_a_public_clouds_own_pool_is_in_explore(tmp_path):
         home = next(p for p in (await state(client))["state"]["pools"] if p["id"] == "hub")
         assert home["isPublic"] is True
     await hub_server.close()
+
+
+async def test_a_pool_says_what_one_mac_must_lend_for_its_model_to_run(env):
+    client, _ = env
+    home = next(p for p in (await state(client))["state"]["pools"] if p["id"] == "hub")
+    assert home["needsGB"] == 2.1, "the hub's own rule: the model, its head and the margin it keeps"

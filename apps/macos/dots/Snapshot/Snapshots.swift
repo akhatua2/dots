@@ -199,6 +199,10 @@ enum Snapshots {
                 s.pools[i].modelName = "Qwen3.5 0.8B"
                 s.pools[i].kind = "text"
                 s.pools[i].modelGB = 1.7
+                // Only this Mac lends here, so it alone keeps the model running
+                s.pools[i].needsGB = 2.1
+                s.pools[i].macs = [PoolMac(macID: s.thisMacID, lendGB: 4, state: .lending, joinedAt: .now)]
+                s.lendingShares.append(LendingShare(poolID: "home", gb: 4, since: .now, hubPool: "home"))
             }
         }
         _ = cloud.world.createPool(name: "Prism", isPublic: true, id: "prism")

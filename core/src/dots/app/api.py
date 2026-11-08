@@ -187,6 +187,8 @@ class HttpApi:
                         "owned_by": "dots",
                         # Recent decode speed across the pool; 0 until a turn has finished
                         "tok_per_sec": round(deployments[model_id].tok_per_sec, 1),
+                        # What one Mac must lend to hold it whole; below it, with no other Mac, the pool goes cold
+                        "needs_gb": self.hub.needs_gb(model_id),
                     }
                     for model_id in sorted(deployments)
                 ] + [

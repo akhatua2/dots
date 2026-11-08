@@ -35,6 +35,8 @@ class HubView:
     tok_per_sec: float = 0.0
     # The image models the pool's Macs draw with, if any offer one
     draws: list[str] = field(default_factory=list)
+    # What one Mac must lend to hold each model the hub serves, by its own placement rule
+    needs: dict[str, float] = field(default_factory=dict)
 
     @classmethod
     async def read(cls, hub: HubClient, pool_model: str) -> "HubView":
@@ -44,10 +46,12 @@ class HubView:
             ledger = await hub.ledger()
             models = await hub.models()
             draws = await hub.image_models()
+            needs = await hub.needs()
         except HubError:
             return cls(model=pool_model)
         model = pool_model if pool_model in models or not models else next(iter(models))
-        return cls(nodes=nodes, ledger=ledger, model=model, online=True, tok_per_sec=models.get(model, 0.0), draws=draws)
+        return cls(nodes=nodes, ledger=ledger, model=model, online=True, tok_per_sec=models.get(model, 0.0), draws=draws,
+                   needs=needs)
 
     def layers(self) -> int:
         ends = [n["layer_range"][1] for n in self.nodes if n.get("layer_range")]
@@ -137,6 +141,10 @@ class SyncBuilder:
                                  if pool["kind"] == "pictures" else catalog.short_name(pool["servesModelID"]))
             if row["serves_model_id"] == pool["servesModelID"] and row["model_gb"]:
                 pool["modelGB"] = row["model_gb"]  # the size of its weights: what its Macs hold between them
+            if pool["servesModelID"] in hub.needs:
+                # What one Mac must lend for the model to run on it, by the hub's own rule: below it the pool goes
+                # cold unless other Macs make up the rest
+                pool["needsGB"] = hub.needs[pool["servesModelID"]]
             if pool["kind"] == "pictures":
                 pool["drawsWith"] = pool["servesModelID"]  # its Macs draw pictures with it
         invite = s.one("select code, expires from invites where pool_id = ? order by expires desc", pool_id)

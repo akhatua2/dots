@@ -791,6 +791,22 @@ class Hub:
             + self._estimate_head_overhead_gb()
         )
 
+    def needs_gb(self, model_id: str) -> float | None:
+        """What one Mac must have free to hold `model_id` whole, by the hub's own placement rule: the layers, the
+        head, and the margin it keeps. A pool whose Macs lend less than this between them goes cold. None until
+        the model's shape is known."""
+        deployment = self.deployments.get(model_id)
+        if deployment is None or deployment.geometry is None or not deployment.n_layers:
+            return None
+        geometry, n_layers = self._geometry, self.n_layers
+        self._geometry, self.n_layers = deployment.geometry, deployment.n_layers
+        try:
+            return round(self._estimate_model_ram_gb() + _float_policy(_PLACEMENT_RAM_MARGIN_ENV, PLACEMENT_RAM_MARGIN_GB), 1)
+        except RuntimeError:
+            return None
+        finally:
+            self._geometry, self.n_layers = geometry, n_layers
+
     async def _broadcast_load_units(self, assignments) -> None:
         """Tell each worker which layer range to load + whether it's
         the head (also owns embed/norm/lm_head/sample).

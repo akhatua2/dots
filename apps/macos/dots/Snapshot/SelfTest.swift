@@ -600,7 +600,7 @@ enum SelfTest {
         let bigPool = model.state.pool(big.id)!
         check("A pool that draws with a model too big for this Mac says so, with what it needs",
               bigPool.modelLabel == "Big Draw" && bigPool.model == nil && !bigPool.canLend(model.state.thisMac)
-              && bigPool.whyCantLend(model.state.thisMac)?.contains("\(bigPool.needsGB ?? 0) GB on one Mac") == true)
+              && bigPool.whyCantLend(model.state.thisMac)?.contains("\(bigPool.needs ?? 0) GB on one Mac") == true)
         check("...so it is offered nothing, and joining it still lets you ask it", model.state.offerGB(for: bigPool) == 0)
         model.leave(bigPool)
         await model.backend.settled()

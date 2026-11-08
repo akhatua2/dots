@@ -337,6 +337,10 @@ struct ThinSlider: View {
     var mark: Int? = nil
     var enabled = true
     var label: String
+    /// The least it can be set to: the stretch below is shown closed off, and the thumb stops at it
+    var floor: Int? = nil
+
+    private var lowest: Int { max(range.lowerBound, floor ?? range.lowerBound) }
 
     var body: some View {
         GeometryReader { geo in
@@ -346,6 +350,12 @@ struct ThinSlider: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.14)).frame(height: 4)
                 Capsule().fill(D.accent).frame(width: max(4, x), height: 4)
+                if let floor, floor > range.lowerBound {
+                    // Closed off: dark, behind a hairline where it ends
+                    let fx = CGFloat(min(floor, range.upperBound) - range.lowerBound) / span * w
+                    Capsule().fill(Color(hex: 0x3A3A3A)).frame(width: max(4, fx), height: 4)
+                    Capsule().fill(D.t3).frame(width: 2, height: 12).offset(x: fx - 1)
+                }
                 if let mark {
                     Capsule().fill(D.accentText).frame(width: 2, height: 12)
                         .offset(x: CGFloat(mark - range.lowerBound) / span * w - 1)
@@ -360,7 +370,7 @@ struct ThinSlider: View {
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in
                 guard enabled else { return }
                 let v = range.lowerBound + Int((g.location.x / w * span).rounded())
-                value = min(range.upperBound, max(range.lowerBound, v))
+                value = min(range.upperBound, max(lowest, v))
             })
         }
         .frame(height: 24)
@@ -372,7 +382,7 @@ struct ThinSlider: View {
             guard enabled else { return }
             switch dir {
             case .increment: value = min(range.upperBound, value + 1)
-            case .decrement: value = max(range.lowerBound, value - 1)
+            case .decrement: value = max(lowest, value - 1)
             @unknown default: break
             }
         }

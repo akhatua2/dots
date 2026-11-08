@@ -90,8 +90,10 @@ struct MenuBarPanel: View {
                         Spacer()
                         Text("\(gb) GB").font(D.ui(12.5, .semibold).monospacedDigit()).foregroundStyle(gb > 0 ? D.t1 : D.t4)
                     }
-                    ThinSlider(value: Binding(get: { gb }, set: { model.setShare(pool, gb: $0) }), range: 0...max(1, mac.maxLendGB),
-                               mark: line?.gb, label: "Lend to \(pool.name)")
+                    // Below the floor the pool would go cold: the switch in the pool turns it off, not the slider
+                    let floor = gb > 0 ? s.warmth(of: pool).floor : nil
+                    ThinSlider(value: Binding(get: { max(floor ?? 0, gb) }, set: { model.setShare(pool, gb: $0) }),
+                               range: 0...max(1, mac.maxLendGB), mark: line?.gb, label: "Lend to \(pool.name)", floor: floor)
                         .help(line.map { "The mark is where \(pool.name) reaches Level \($0.level), \($0.label)." }
                               ?? "\(mac.keptGB) GB always stays with your Mac.")
                 }

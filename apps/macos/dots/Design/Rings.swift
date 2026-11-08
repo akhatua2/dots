@@ -307,10 +307,23 @@ struct MiniRings: View {
     var live = false
 
     var body: some View {
-        RingsArt(history: PoolHistory.make(pool, thisMacID: model.state.thisMacID), size: size, cells: Int(size),
-                 lastNights: 6, hole: 0.3, dot: 0.5, pitch: 1.3, guides: false, live: live, showNow: false)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+        let history = PoolHistory.make(pool, thisMacID: model.state.thisMacID)
+        Group {
+            if pool.totalMacs < Self.fewestMacs {
+                // The rings draw the other Macs' history, so a pool of one Mac (or none yet) shows its own swirl
+                SwirlCanvas(phase: pool.phase, reveal: 1, cell: max(1.5, size / 22))
+                    .background(D.bg0)
+            } else {
+                RingsArt(history: history, size: size, cells: Int(size),
+                         lastNights: 6, hole: 0.3, dot: 0.5, pitch: 1.3, guides: false, live: live, showNow: false)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
     }
+
+    /// Below this many Macs, rings come out nearly empty
+    private static let fewestMacs = 2
 }
 
 /// Your contribution fingerprint: one groove from your Mac's first night at the heart to tonight at the edge, a dot for every 5 runs,

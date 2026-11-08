@@ -93,3 +93,10 @@ def test_while_your_copy_loads_another_macs_copy_answers_rather_than_waiting():
     hub._deployment_for(MODEL).worker_states["mac-a"] = loading
     head, _, _ = hub._build_chain_spec(querier_account="acc-mac-a")
     assert head.id == "mac-b"
+
+
+def test_the_hub_says_what_one_mac_must_lend_to_hold_a_model():
+    hub = _hub_with({"mac-a": 8.0})
+    needs = hub.needs_gb(MODEL)
+    assert needs is not None and needs > 1.0, "the layers, the head and the margin"
+    assert hub.needs_gb("not-served") is None

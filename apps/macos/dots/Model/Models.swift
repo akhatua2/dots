@@ -156,6 +156,9 @@ struct Pool: Codable, Hashable, Identifiable {
     var modelName: String? = nil
     var kind: String? = nil
     var modelGB: Double? = nil
+    /// What one Mac must lend to hold the model whole, by the hub's own rule (its layers, its head and the margin
+    /// the hub keeps), once the hub has loaded it
+    var needsGB: Double? = nil
     /// The image model a Mac in the pool draws pictures with, if one offers it
     var drawsWith: String? = nil
     /// How close the pool's Macs are to you: scales the speed you'd get.
@@ -249,17 +252,17 @@ extension Pool {
     var draws: Bool { kind == "pictures" }
     /// What its model needs: a picture is drawn whole on one Mac, so one Mac must lend this much; text is shared
     /// across the pool's Macs, so together they must
-    var needsGB: Int? { modelGB.map { Int($0.rounded(.up)) } }
+    var needs: Int? { (needsGB ?? modelGB).map { Int($0.rounded(.up)) } }
     /// Whether a Mac can lend here: any Mac adds to a pool that shares out text, but only one with room for the
     /// whole model can draw
     func canLend(_ mac: MacDevice) -> Bool {
-        guard draws, let needs = needsGB else { return mac.maxLendGB > 0 }
+        guard draws, let needs else { return mac.maxLendGB > 0 }
         return mac.maxLendGB >= needs
     }
     /// Why a Mac can't lend here, for the places that would offer it
     func whyCantLend(_ mac: MacDevice) -> String? {
         guard !canLend(mac) else { return nil }
-        if let needs = needsGB, draws { return "Your Mac can't lend here: each picture needs \(needs) GB on one Mac" }
+        if let needs, draws { return "Your Mac can't lend here: each picture needs \(needs) GB on one Mac" }
         return "Your Mac can't lend: it keeps all its memory for itself"
     }
     var nextModel: ModelTier? { Ladder.next(after: pooledGB) }
@@ -280,6 +283,18 @@ struct LendingSettings: Codable, Hashable {
     var onlyWhenPluggedIn = true
     var pauseWhileInUse = false
     var pausedUntil: Date?
+}
+
+/// What keeps a pool's model running (`NetworkState.warmth(of:)`)
+struct Warmth {
+    /// What one Mac must lend to hold the model whole, when the pool says
+    var needs: Int?
+    /// What the other Macs lend there
+    var others: Int
+    /// The least this Mac's share can be; nil when the pool runs without this Mac
+    var floor: Int?
+    /// Whether some Mac lends enough for the model to run now
+    var running: Bool
 }
 
 /// What this Mac lends one pool: some of its memory, held by a worker of its own for that pool.
@@ -435,9 +450,24 @@ struct NetworkState: Codable {
     func offerGB(for pool: Pool) -> Int {
         let left = mostGB(for: pool.id)
         guard pool.canLend(thisMac) else { return 0 }
-        if pool.draws, let needs = pool.needsGB, left < needs { return 0 }
+        if pool.draws, let needs = pool.needs, left < needs { return 0 }
         return left
     }
+    /// What keeps a pool's model running, and this Mac's part in it: the least this Mac's share can be before the
+    /// pool goes cold (or, for a pool that draws, before this Mac can't draw for it), nil when it runs without this Mac
+    func warmth(of pool: Pool) -> Warmth {
+        let mine = pool.macs.first { $0.macID == thisMacID && $0.state == .lending }?.lendGB ?? 0
+        let lending = pool.macs.filter { $0.state == .lending && $0.macID != thisMacID }
+        let others = lending.reduce(0) { $0 + $1.lendGB }
+        guard let needs = pool.needs else { return Warmth(needs: nil, others: others, floor: nil, running: true) }
+        // What this Mac could lend here, counting what it already does
+        let most = max(1, mine, mostGB(for: pool.id))
+        // A picture is drawn whole on one Mac; a model that fits one Mac runs whole on one, or else split between them
+        let othersRunIt = lending.contains { $0.lendGB >= needs } || (!pool.draws && others >= needs)
+        let floor: Int? = pool.draws ? min(needs, most) : othersRunIt ? nil : min(max(1, needs - others), most)
+        return Warmth(needs: needs, others: others, floor: floor, running: othersRunIt || mine >= (floor ?? needs))
+    }
+
     /// The most a pool's share can be: what this Mac can lend, less what its other pools have
     func mostGB(for poolID: String) -> Int {
         max(0, thisMac.maxLendGB - lentGB + (share(in: poolID)?.gb ?? 0))

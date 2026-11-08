@@ -69,7 +69,7 @@ struct ExploreView: View {
                 .padding(.top, 22)
                 .padding(.bottom, 20)
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 340), spacing: 16, alignment: .top)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320, maximum: 460), spacing: 16, alignment: .top)],
                           alignment: .leading, spacing: 16) {
                     ForEach(pools) { pool in PoolCard(pool: pool) }
                 }
@@ -116,7 +116,7 @@ struct PoolCard: View {
     /// What the pool has and what its model needs: "6 GB lent of 2 GB" or, for pictures, "needs 5 GB on one Mac"
     private var resources: String {
         let lent = "\(pool.pooledGB.grouped) GB lent"
-        guard let needs = pool.needsGB else { return lent }
+        guard let needs = pool.needs else { return lent }
         return lent + (pool.draws ? ", \(needs) GB a picture" : " of \(needs) GB")
     }
 

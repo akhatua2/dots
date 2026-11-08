@@ -306,7 +306,7 @@ struct LevelCard: View {
     @ViewBuilder private func runs(mine: Int) -> some View {
         let s = model.state
         let gb = pool.pooledGB
-        let needs = pool.needsGB
+        let needs = pool.needs
         // A picture needs one Mac with room for the whole model; text needs the pool's Macs together
         let drawers = pool.macs.filter { $0.state == .lending && $0.lendGB >= (needs ?? 0) }.count
         let ready = pool.draws ? drawers > 0 : gb >= (needs ?? 1)
@@ -316,7 +316,7 @@ struct LevelCard: View {
         Text(runsLine(needs: needs, gb: gb, drawers: drawers))
             .font(D.ui(13)).foregroundStyle(D.t3).lineSpacing(2).padding(.top, 8)
             .fixedSize(horizontal: false, vertical: true)
-        StatRow(stats: [.init(value: needs.map { "\($0) GB" } ?? "?", label: pool.draws ? "on one Mac" : "in all"),
+        StatRow(stats: [.init(value: needs.map { "\($0) GB" } ?? "?", label: pool.draws ? "on one Mac" : "to run"),
                         .init(value: "\(gb.grouped) GB", label: "lent now", accent: ready),
                         .init(value: pool.lendingMacs.grouped, label: pool.lendingMacs == 1 ? "Mac lending" : "Macs lending")], size: 18)
             .padding(.top, 16)
@@ -443,19 +443,14 @@ struct ContributionCard: View {
                 .font(D.ui(13)).foregroundStyle(Color(hex: 0x8A8A8A))
             }
             .padding(.top, 10)
-            // The least this Mac must lend for the pool's model to run, given what the other Macs lend
-            let others = pool.pooledGB - (me?.state == .lending ? me?.lendGB ?? 0 : 0)
-            let least = pool.needsGB.map { max(0, $0 - others) } ?? 0
-            ThinSlider(value: Binding(get: { max(1, shareGB) }, set: { model.setShare(pool, gb: $0) }),
-                       range: 1...max(2, maxLend), mark: least > 0 && !pool.draws ? least : nil, enabled: on,
-                       label: "Lend in \(pool.name)")
+            let w = s.warmth(of: pool)
+            ThinSlider(value: Binding(get: { max(w.floor ?? 1, shareGB) }, set: { model.setShare(pool, gb: $0) }),
+                       range: 1...max(2, maxLend), enabled: on, label: "Lend in \(pool.name)", floor: on ? w.floor : nil)
                 .help(most < maxLend ? "Lend up to \(most) GB here; your other pools have the rest of the \(maxLend) GB this Mac lends."
                                      : "Lend 1 to \(maxLend) GB. \(s.thisMac.keptGB) GB always stays with your Mac.")
                 .padding(.top, 12)
-            if on && !pool.draws && least > 0 && shareGB < least {
-                Text(others == 0 ? "Below \(least) GB, \(pool.name) can't run \(pool.modelLabel ?? "its model"): no other Mac lends here."
-                                 : "Below \(least) GB, \(pool.name) can't run \(pool.modelLabel ?? "its model") with the other Macs here.")
-                    .font(D.ui(12.5)).foregroundStyle(D.accentText).padding(.top, 10)
+            if let line = warmthLine(w, on: on) {
+                Text(line).font(D.ui(12.5)).foregroundStyle(D.t3).lineSpacing(2).padding(.top, 10)
                     .fixedSize(horizontal: false, vertical: true)
             }
             LayerTicks(shares: shares(includeMe: on), live: on && model.backend.worker?.working == true)
@@ -468,6 +463,21 @@ struct ContributionCard: View {
             .padding(.top, 10)
         }
         .panel()
+    }
+
+    private func warmthLine(_ w: Warmth, on: Bool) -> String? {
+        guard let needs = w.needs else { return nil }
+        let model = pool.modelLabel ?? "its model"
+        if pool.draws { return "Each picture needs \(needs) GB on one Mac, so your share starts there." }
+        if !on && !w.running { return "\(pool.name) is cold: no Mac lends the \(needs) GB \(model) needs. Switch on to run it on yours." }
+        guard let floor = w.floor else {
+            return w.others > 0 ? "\(pool.name) runs without your Mac too: the other Macs lend \(w.others) GB, and \(model) needs \(needs) GB. Yours adds to it."
+                                : nil
+        }
+        guard on else { return nil }
+        return w.others == 0
+            ? "\(pool.name) runs \(model) on your Mac alone, which needs \(needs) GB, so your share can't go lower. Switch off to stop lending here."
+            : "\(pool.name) needs \(needs) GB and the other Macs lend \(w.others). Your \(floor) GB keeps it running, so your share can't go lower."
     }
 
     private func note(here: Bool, on: Bool, most: Int, status: LendingStatus) -> String {

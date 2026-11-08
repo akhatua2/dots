@@ -52,6 +52,11 @@ class HubClient:
         return {m["id"]: float(m.get("tok_per_sec") or 0) for m in (await self._get("/v1/models")).get("data", [])
                 if m.get("type") != "image"}
 
+    async def needs(self) -> dict[str, float]:
+        """What one Mac must lend to hold each model the hub serves, by the hub's own rule, where it knows"""
+        return {m["id"]: float(m["needs_gb"]) for m in (await self._get("/v1/models")).get("data", [])
+                if m.get("type") != "image" and m.get("needs_gb")}
+
     async def image_models(self) -> list[str]:
         """The image models the hub's Macs draw with."""
         return [m["id"] for m in (await self._get("/v1/models")).get("data", []) if m.get("type") == "image"]
